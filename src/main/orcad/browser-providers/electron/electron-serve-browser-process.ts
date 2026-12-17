@@ -111,14 +111,11 @@ export class ElectronServeBrowserProcess {
       : null
   }
 
-  isAvailable(): boolean {
-    return this.metadata !== null && isProcessAlive(this.metadata.pid)
-  }
+  isAvailable = (): boolean => this.metadata !== null && isProcessAlive(this.metadata.pid)
 
   /** Cached host default profile on the Electron sidecar; queries once lazily when unset. */
-  getEngineDefaultProfileId(): Promise<string | null> {
-    return this.defaultProfileCache.resolve(this.metadata, this.isAvailable(), this.request)
-  }
+  getEngineDefaultProfileId = (): Promise<string | null> =>
+    this.defaultProfileCache.resolve(this.metadata, this.isAvailable(), this.request)
 
   private canStream(): boolean {
     return this.sidecarWith(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) !== null
@@ -246,7 +243,12 @@ export class ElectronServeBrowserProcess {
       initialTargetPage: targetPage
     }))
 
-    const profileEpoch = this.defaultProfileCache.captureEpoch()
+    let createdProfileId = typeof original.profileId === 'string' ? original.profileId : undefined
+    if (method === 'browserTabCreate' && !createdProfileId) {
+      createdProfileId = (await this.getEngineDefaultProfileId()) ?? undefined
+      params.profileId = createdProfileId ?? 'default'
+    }
+    const profileEpoch = this.defaultProfileCache.captureEpoch(method)
     let result: unknown
     try {
       result = await this.request(
@@ -271,10 +273,9 @@ export class ElectronServeBrowserProcess {
     this.defaultProfileCache.recordRpcResult(method, result, profileEpoch)
     if (method === 'browserTabCreate') {
       const created = SidecarBrowserPageResult.parse(result)
-      const profileId = this.defaultProfileCache.profileIdForCreate(original)
       const page = this.tabs.register(created.browserPageId, requestedPageId, worktreeId, {
         ...(typeof original.url === 'string' ? { url: original.url } : {}),
-        ...(profileId ? { profileId } : {})
+        ...(createdProfileId ? { profileId: createdProfileId } : {})
       })
       if (worktreeId && this.canStream()) {
         await publishSidecarCreatedTab(host, worktreeId, page.publicPageId, original, args[1])
