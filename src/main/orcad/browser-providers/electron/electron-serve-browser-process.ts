@@ -260,6 +260,7 @@ export class ElectronServeBrowserProcess {
           : cookieApproval.timeoutMs
       )
     } catch (error) {
+      this.defaultProfileCache.recordRpcError(method, profileEpoch)
       if (
         targetPage &&
         error instanceof BrowserError &&
